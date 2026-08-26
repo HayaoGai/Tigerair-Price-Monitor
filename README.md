@@ -170,7 +170,14 @@ Cloudflare Dashboard → Workers & Pages → 建立 Worker → Connect to Git，
 |---|---|
 | Branch | `master` |
 | Build command | `pnpm install --frozen-lockfile && pnpm build` |
-| Deploy command | `pnpm exec wrangler d1 migrations apply tigerair-price-monitor --remote && pnpm exec wrangler deploy` |
+| Deploy command | `pnpm run deploy` |
+
+> **Deploy command 一定要改掉預設值。** Workers Builds 預設是 `npx wrangler deploy`，
+> 它**不會**套用 D1 migrations，結果就是 Worker 部署成功但資料表不存在，
+> 網頁一開就跳 `D1_ERROR: no such table: trips`。
+>
+> `pnpm run deploy` 對應 `package.json` 的 script，會先 `wrangler d1 migrations apply --remote`
+> 再 `wrangler deploy`，把兩步綁在一起。
 
 推送到 `master` 即自動建置並部署，migrations 也會一併套用到正式資料庫。
 
@@ -219,3 +226,42 @@ Zero Trust → Access → Applications → Add a self-hosted application：
 | GET | `/api/notify/usage` | 本月 LINE 推播用量 |
 
 修改行程的航線或日期時會清空該行程的價格基準與歷史，避免拿舊航線的價格做降價比較。
+
+---
+
+## 疑難排解
+
+### `D1_ERROR: no such table: trips`
+
+遠端 D1 沒有套用 migrations。多半是 Workers Builds 的 Deploy command
+還停在預設的 `npx wrangler deploy`（它不含 migration 步驟）。
+
+手動補救：
+
+```bash
+pnpm exec wrangler d1 migrations apply tigerair-price-monitor --remote
+```
+
+確認結果：
+
+```bash
+pnpm exec wrangler d1 execute tigerair-price-monitor --remote \
+  --command "SELECT name FROM sqlite_master WHERE type='table'"
+```
+
+應該看到 `trips` / `price_history` / `notify_log` / `settings` / `d1_migrations`。
+接著把 Deploy command 改成 `pnpm run deploy`，之後新增 migration 就會自動套用。
+
+### 頁面正常但價格一直是 `—`
+
+- 檢查標題列的**總開關**是否開啟
+- 每組行程各自要等 4~6 分鐘才會首次抓取；想立刻驗證就按卡片上的「立即抓取」
+- 若卡片顯示「當日無可售價格」，代表該航線該日期虎航沒有可售機位，不是程式錯誤
+
+### LINE 沒收到通知
+
+`GET /api/notify/usage` 會回報 `configured` 與本月用量：
+
+- `configured: false` → Worker 的 Secrets 沒設好 `LINE_CHANNEL_ACCESS_TOKEN` / `LINE_USER_ID`
+- `sent >= cap` → 已達每月推播上限，在 UI 的「設定」面板調整 `每月推播上限`
+- 都正常但仍沒收到 → 只有**降價**且降幅超過門檻才會推播，漲價不推
