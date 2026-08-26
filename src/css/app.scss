@@ -1,0 +1,38 @@
+:root {
+  --tam-bg: #12151c;
+  --tam-panel: #1a1d26;
+  --tam-panel-2: #212633;
+  --tam-border: #2a2f3d;
+  --tam-accent: #f26522;
+  --tam-up: #f87171;
+  --tam-down: #4ade80;
+  --tam-muted: #8a94a6;
+}
+
+body.body--dark {
+  background: var(--tam-bg);
+}
+
+.tam-panel {
+  background: var(--tam-panel);
+  border: 1px solid var(--tam-border);
+  border-radius: 12px;
+}
+
+.tam-muted {
+  color: var(--tam-muted);
+}
+
+.tam-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tam-price {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.tam-down { color: var(--tam-down); }
+.tam-up { color: var(--tam-up); }

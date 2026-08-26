@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tigerair-price-monitor",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-08-01",
+  // 讓 esbuild 解析 @shared/* 路徑別名
+  "tsconfig": "tsconfig.worker.json",
+  // 靜態資源即 Vue SPA 的建置產物。run_worker_first 讓 /api/* 先進 Worker，
+  // 其餘路徑交給 Assets；找不到檔案時回 index.html（SPA 路由）。
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tigerair-price-monitor",
+      "database_id": "4dced1ce-85ce-4a1a-a06b-42c76e8636af",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // 每分鐘觸發一次；實際是否抓取由各 trip 自己的 next_run_at 決定（4~6 分鐘隨機）
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  },
+  "observability": {
+    "enabled": true
+  }
+}

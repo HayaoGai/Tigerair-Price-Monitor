@@ -1,0 +1,8 @@
+allowBuilds:
+  esbuild: true
+  workerd: true
+  '@parcel/watcher': true
+
+minimumReleaseAgeExclude:
+  - miniflare@5.20260825.0-alpha
+  - wrangler@4.126.0

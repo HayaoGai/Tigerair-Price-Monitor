@@ -1,0 +1,35 @@
+{
+  "name": "tigerair-price-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.11.0",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "wrangler dev",
+    "build": "vue-tsc --noEmit -p tsconfig.app.json && vite build",
+    "preview": "wrangler dev",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json",
+    "db:local": "wrangler d1 migrations apply tigerair-price-monitor --local",
+    "db:remote": "wrangler d1 migrations apply tigerair-price-monitor --remote",
+    "deploy": "wrangler d1 migrations apply tigerair-price-monitor --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@quasar/extras": "^1.17.0",
+    "hono": "^4.9.0",
+    "pinia": "^3.0.3",
+    "quasar": "^2.18.0",
+    "vue": "^3.5.18",
+    "vue-router": "^4.5.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250906.0",
+    "@quasar/vite-plugin": "^1.9.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "sass-embedded": "^1.90.0",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.0",
+    "vue-tsc": "^3.0.0",
+    "wrangler": "^4.126.0"
+  }
+}

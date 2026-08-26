@@ -1,0 +1,9 @@
+# 複製為 .dev.vars（已在 .gitignore 中，不會進版控）
+# 正式環境請在 Cloudflare Workers Builds → Settings → Variables and Secrets 設定同名 Secret
+LINE_CHANNEL_ACCESS_TOKEN="你的 LINE Channel Access Token（長期）"
+LINE_USER_ID="你的 LINE User ID（U 開頭 33 碼）"
+
+# 選填：啟用 Worker 端 Cloudflare Access JWT 驗證（縱深防禦）
+# 值為 Zero Trust 團隊網域，例如 your-team.cloudflareaccess.com
+# ACCESS_TEAM_DOMAIN=""
+# ACCESS_AUD=""
