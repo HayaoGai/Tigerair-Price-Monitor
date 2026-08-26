@@ -58,6 +58,7 @@ query DailyPrices($input: QueryDailyPricesInput!) {
 {
   "origin": "TPE", "destination": "NRT",
   "source": "resultPageCal",        // enum: searchWidgetCalPrice | resultPageCal | resultPagePriceBrick
+  "pricingCurrency": "TWD",         // 不可省略，理由見下
   "userCurrency": "TWD",
   "since": "2026-10-15", "until": "2026-10-15"
 }
@@ -66,15 +67,29 @@ query DailyPrices($input: QueryDailyPricesInput!) {
 免登入、免 cookie、免 session、免 reCAPTCHA。單日查詢回應約 117 bytes。
 僅需 `content-type` / `x-language` / `user-agent` 三個 header。
 
-### 三個必須知道的行為
+### 四個必須知道的行為
 
-1. **`amount` 是未稅票價。** `StationPairDailyPrice` 的完整欄位只有
+1. **`pricingCurrency` 不可省略。** 省略時 API 會以**出發地當地幣別**計價再換算成
+   `userCurrency`，導致所有境外出發的航段（也就是所有回程）被高估：
+
+   | 航線 | 省略 `pricingCurrency` | 指定 `TWD` | 高估 |
+   |---|---|---|---|
+   | OKA→TPE | 1,987 | 1,799 | 188 |
+   | NRT→TPE | 4,291 | 3,899 | 392 |
+   | ICN→TPE | 3,417 | 2,899 | 518 |
+   | DAD→TPE | 2,086 | 1,799 | 287 |
+   | TPE→OKA | 999 | 999 | — |
+
+   台灣出發的航段本來就以 TWD 計價，不受影響；指定 TWD 後的金額都是乾淨的整數，
+   換算後的則帶有匯率零頭。
+
+2. **`amount` 是未稅票價。** `StationPairDailyPrice` 的完整欄位只有
    `id / origin / destination / date / currency / amount / amountDiff / fareLabels`，
    沒有任何稅費欄位；整個公開 schema 也沒有稅費相關查詢。唯一有 `priceBreakdown` 的
    是訂位 session，而它被 reCAPTCHA 擋住。處理方式見下方「稅金校正」。
-2. **回傳的是「該航線該日期的最低價」，不含航班號。** 同一天若有多個班次，拿到的是其中最低。
+3. **回傳的是「該航線該日期的最低價」，不含航班號。** 同一天若有多個班次，拿到的是其中最低。
    因此無法鎖定特定班次 —— 要指定航班號只能走訂位主流程，而那條路被 reCAPTCHA 擋住。
-3. **無可售機位或航線不存在時回傳 `amount: 0`，而不是錯誤。**
+4. **無可售機位或航線不存在時回傳 `amount: 0`，而不是錯誤。**
    `worker/scrapers/tigerair.ts` 一律把 `0` 轉為 `null`，絕不可當成價格寫入。
 
 ### 稅金校正
@@ -99,7 +114,7 @@ D1 存的一律是未稅票價（我們實際量到的值），稅費只在顯�
 ### 固定條件
 
 `QueryDailyPricesInput` 沒有人數與票價方案參數，回傳的就是單人最低價，
-剛好對應本專案的固定設定：**1 人 / TWD / tigerlight**（tigerlight 為最便宜方案，
+剛好對應本專案的固定設定：**1 人 / TWD 計價與顯示 / tigerlight**（tigerlight 為最便宜方案，
 故「當日最低價」實務上即 tigerlight 單人價）。
 
 ### 機場清單
@@ -276,6 +291,11 @@ pnpm exec wrangler d1 execute tigerair-price-monitor --remote \
 
 應該看到 `trips` / `price_history` / `notify_log` / `settings` / `d1_migrations`。
 接著把 Deploy command 改成 `pnpm run deploy`，之後新增 migration 就會自動套用。
+
+### 回程票價比官網高
+
+已修正（migration `0003`）。成因是查詢時未指定 `pricingCurrency`，API 以出發地
+當地幣別計價再換算。若你的資料仍是舊值，重新抓取一次即可。
 
 ### 顯示的價格比官網低
 

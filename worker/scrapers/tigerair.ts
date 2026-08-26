@@ -37,6 +37,9 @@ export class TigerairScraper implements FareScraper {
           origin: params.origin,
           destination: params.destination,
           source: 'resultPageCal',
+          // pricingCurrency 不可省略：省略時 API 以出發地當地幣別計價再換算，
+          // 境外出發的回程會被高估（JPY/KRW/VND → TWD 的換匯零頭）
+          pricingCurrency: FIXED.pricingCurrency,
           userCurrency: FIXED.currency,
           since: params.since,
           until: params.until,

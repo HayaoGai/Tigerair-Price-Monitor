@@ -66,7 +66,14 @@ export interface ApiError {
 /** 固定值 —— 這支 API 本身不接受這些參數，列出來是為了讓意圖明確 */
 export const FIXED = {
   adultCount: 1,
+  /** 顯示幣別 */
   currency: 'TWD',
+  /**
+   * 計價幣別。必須明確指定，否則 API 會套用「出發地當地幣別」計價再換算成
+   * userCurrency，導致所有境外出發的航段被高估（例如 OKA→TPE 以 JPY 計價
+   * 換算後為 1,987，實際 TWD 計價是 1,799）。
+   */
+  pricingCurrency: 'TWD',
   /** 票價方案：API 回傳的是當日最低價，等同 tigerlight */
   fareFamily: 'tigerlight',
 } as const
