@@ -6,6 +6,7 @@ import type { Settings, Trip, TripInput } from '@shared/types'
 import { useMonitorStore } from '@/stores/monitor'
 import TripCard from '@/components/TripCard.vue'
 import TripDialog from '@/components/TripDialog.vue'
+import CalibrateDialog from '@/components/CalibrateDialog.vue'
 
 const store = useMonitorStore()
 const $q = useQuasar()
@@ -14,6 +15,8 @@ const router = useRouter()
 const dialogOpen = ref(false)
 const editing = ref<Trip | null>(null)
 const settingsOpen = ref(false)
+const calibrateOpen = ref(false)
+const calibrating = ref<Trip | null>(null)
 
 /** 30 秒輪詢一次，讓「下次抓取」倒數與價格保持新鮮 */
 let timer: ReturnType<typeof setInterval> | undefined
@@ -95,6 +98,40 @@ async function handleRun(trip: Trip) {
     )
   } catch {
     $q.notify({ type: 'negative', message: store.error ?? '抓取失敗' })
+  }
+}
+
+function openCalibrate(trip: Trip) {
+  calibrating.value = trip
+  calibrateOpen.value = true
+}
+
+async function handleCalibrate(officialTotal: number) {
+  const trip = calibrating.value
+  if (!trip) return
+  try {
+    const res = await store.calibrate(trip.id, officialTotal)
+    calibrateOpen.value = false
+    $q.notify({
+      message: `已校正：稅費 NT$${(res?.taxOffset ?? 0).toLocaleString('en-US')}`,
+      color: 'positive',
+      textColor: 'dark',
+      icon: 'receipt_long',
+    })
+  } catch {
+    $q.notify({ type: 'negative', message: store.error ?? '校正失敗' })
+  }
+}
+
+async function handleClearCalibration() {
+  const trip = calibrating.value
+  if (!trip) return
+  try {
+    await store.clearCalibration(trip.id)
+    calibrateOpen.value = false
+    $q.notify({ message: '已清除校正，回到未稅票價', color: 'grey-8', icon: 'undo' })
+  } catch {
+    $q.notify({ type: 'negative', message: store.error ?? '清除失敗' })
   }
 }
 
@@ -236,10 +273,19 @@ async function saveSetting<K extends keyof Settings>(key: K, value: Settings[K])
           @remove="handleRemove(trip)"
           @run="handleRun(trip)"
           @history="router.push({ name: 'history', params: { id: trip.id } })"
+          @calibrate="openCalibrate(trip)"
         />
       </div>
     </div>
 
     <TripDialog v-model="dialogOpen" :trip="editing" @submit="handleSubmit" />
+
+    <CalibrateDialog
+      v-model="calibrateOpen"
+      :trip="calibrating"
+      :busy="calibrating !== null && store.busy.has(calibrating.id)"
+      @submit="handleCalibrate"
+      @clear="handleClearCalibration"
+    />
   </q-page>
 </template>

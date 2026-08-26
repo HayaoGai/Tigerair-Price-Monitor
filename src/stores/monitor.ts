@@ -99,6 +99,29 @@ export const useMonitorStore = defineStore('monitor', () => {
     }
   }
 
+  async function calibrate(id: number, officialTotal: number) {
+    busy.value = new Set(busy.value).add(id)
+    try {
+      const res = await api.calibrate(id, officialTotal)
+      replace(res.trip)
+      return res
+    } catch (err) {
+      fail(err)
+    } finally {
+      const next = new Set(busy.value)
+      next.delete(id)
+      busy.value = next
+    }
+  }
+
+  async function clearCalibration(id: number) {
+    try {
+      replace(await api.clearCalibration(id))
+    } catch (err) {
+      fail(err)
+    }
+  }
+
   async function saveSettings(patch: Partial<Settings>) {
     try {
       settings.value = await api.updateSettings(patch)
@@ -122,6 +145,8 @@ export const useMonitorStore = defineStore('monitor', () => {
     toggleTrip,
     deleteTrip,
     runNow,
+    calibrate,
+    clearCalibration,
     saveSettings,
   }
 })

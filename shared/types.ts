@@ -15,8 +15,17 @@ export interface Trip {
   lastCheckedAt: number | null
   lastError: string | null
   notifyCooldownUntil: number | null
+  /** 官網含稅總價與實測未稅票價的差額；null 代表尚未校正 */
+  taxOffset: number | null
+  taxCalibratedAt: number | null
   createdAt: number
   updatedAt: number
+}
+
+/** 顯示用總價：未稅票價加上已校正的稅費差額 */
+export function withTax(fare: number | null, taxOffset: number | null): number | null {
+  if (fare === null) return null
+  return taxOffset === null ? fare : fare + taxOffset
 }
 
 export type TripInput = Pick<Trip, 'origin' | 'destination' | 'departDate' | 'returnDate'> &
@@ -61,3 +70,9 @@ export const FIXED = {
   /** 票價方案：API 回傳的是當日最低價，等同 tigerlight */
   fareFamily: 'tigerlight',
 } as const
+
+/** 校正稅金用的請求 */
+export interface CalibrateInput {
+  /** 你在虎航官網查到的來回含稅總價 */
+  officialTotal: number
+}

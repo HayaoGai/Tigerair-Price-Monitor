@@ -66,12 +66,35 @@ query DailyPrices($input: QueryDailyPricesInput!) {
 免登入、免 cookie、免 session、免 reCAPTCHA。單日查詢回應約 117 bytes。
 僅需 `content-type` / `x-language` / `user-agent` 三個 header。
 
-### 兩個必須知道的行為
+### 三個必須知道的行為
 
-1. **回傳的是「該航線該日期的最低價」，不含航班號。** 同一天若有多個班次，拿到的是其中最低。
+1. **`amount` 是未稅票價。** `StationPairDailyPrice` 的完整欄位只有
+   `id / origin / destination / date / currency / amount / amountDiff / fareLabels`，
+   沒有任何稅費欄位；整個公開 schema 也沒有稅費相關查詢。唯一有 `priceBreakdown` 的
+   是訂位 session，而它被 reCAPTCHA 擋住。處理方式見下方「稅金校正」。
+2. **回傳的是「該航線該日期的最低價」，不含航班號。** 同一天若有多個班次，拿到的是其中最低。
    因此無法鎖定特定班次 —— 要指定航班號只能走訂位主流程，而那條路被 reCAPTCHA 擋住。
-2. **無可售機位或航線不存在時回傳 `amount: 0`，而不是錯誤。**
+3. **無可售機位或航線不存在時回傳 `amount: 0`，而不是錯誤。**
    `worker/scrapers/tigerair.ts` 一律把 `0` 轉為 `null`，絕不可當成價格寫入。
+
+### 稅金校正
+
+因為 API 只給未稅票價，直接顯示會比官網低一截（例如 TPE⇄OKA 2026-11-15~11-19
+未稅 3,386，官網含稅 5,143，差 1,757）。
+
+所幸**稅費是每航段的固定金額，不隨票價浮動**，所以採「一次校正、長期沿用」：
+
+- `trips.tax_offset` 存官網含稅總價與未稅票價的差額
+- 顯示總價 = 實測未稅票價 + `tax_offset`
+- 尚未校正時，UI 會標上「未稅」徽章，LINE 訊息也會註明「（未稅）」，不會誤導
+
+校正流程：卡片上按「校正稅金」→ 填入官網查到的來回含稅總價 → 送出。
+後端會**當場重新抓一次票價**再相減，因此不會因為你查詢與系統抓取的時間差而算錯。
+
+D1 存的一律是未稅票價（我們實際量到的值），稅費只在顯示層加上去。
+因為是固定偏移，**降價偵測與門檻判斷完全不受影響** —— 票價降 500，含稅總價也是降 500。
+
+改日期時 `tax_offset` 保留（同航線稅費相同），改航線時自動清除並要求重新校正。
 
 ### 固定條件
 
@@ -221,6 +244,8 @@ Zero Trust → Access → Applications → Add a self-hosted application：
 | DELETE | `/api/trips/:id` | 刪除行程及其價格歷史 |
 | GET | `/api/trips/:id/history` | 價格變動歷史 |
 | POST | `/api/trips/:id/run` | 立即抓取一次（忽略總開關與 `next_run_at`） |
+| POST | `/api/trips/:id/calibrate` | 校正稅金，body 為 `{ officialTotal }` |
+| DELETE | `/api/trips/:id/calibrate` | 清除校正，回到只顯示未稅票價 |
 | GET | `/api/settings` | 全域設定 |
 | PATCH | `/api/settings` | 更新全域設定 |
 | GET | `/api/notify/usage` | 本月 LINE 推播用量 |
@@ -251,6 +276,11 @@ pnpm exec wrangler d1 execute tigerair-price-monitor --remote \
 
 應該看到 `trips` / `price_history` / `notify_log` / `settings` / `d1_migrations`。
 接著把 Deploy command 改成 `pnpm run deploy`，之後新增 migration 就會自動套用。
+
+### 顯示的價格比官網低
+
+`appDailyPrices` 只回傳未稅票價。卡片上若有「未稅」徽章就是還沒校正 ——
+按「校正稅金」填入官網的含稅總價即可。詳見上方「稅金校正」。
 
 ### 頁面正常但價格一直是 `—`
 

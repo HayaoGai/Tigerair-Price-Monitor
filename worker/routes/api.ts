@@ -117,23 +117,28 @@ export function createApi() {
     const v = parsed.value
 
     // 行程內容變了就重置價格基準，避免拿舊航線的價格做降價比較
-    const routeChanged =
+    const tripChanged =
       v.origin !== existing.origin ||
       v.destination !== existing.destination ||
       v.departDate !== existing.departDate ||
       v.returnDate !== existing.returnDate
 
+    // 稅費綁定航線；只改日期時稅費不變，換航線才需要重新校正
+    const stationsChanged =
+      v.origin !== existing.origin || v.destination !== existing.destination
+
     const now = Date.now()
     await c.env.DB.prepare(
       `UPDATE trips SET label = ?, origin = ?, destination = ?, depart_date = ?, return_date = ?,
          enabled = ?, next_run_at = ?, updated_at = ?
-         ${routeChanged ? ', last_total = NULL, last_outbound = NULL, last_inbound = NULL, last_error = NULL, notify_cooldown_until = NULL' : ''}
+         ${tripChanged ? ', last_total = NULL, last_outbound = NULL, last_inbound = NULL, last_error = NULL, notify_cooldown_until = NULL' : ''}
+         ${stationsChanged ? ', tax_offset = NULL, tax_calibrated_at = NULL' : ''}
        WHERE id = ?`,
     )
       .bind(v.label, v.origin, v.destination, v.departDate, v.returnDate, v.enabled, now, now, id)
       .run()
 
-    if (routeChanged) {
+    if (tripChanged) {
       await c.env.DB.prepare('DELETE FROM price_history WHERE trip_id = ?').bind(id).run()
     }
 
@@ -165,6 +170,61 @@ export function createApi() {
     if (!(await getTrip(c.env.DB, id))) return c.json({ error: '找不到此行程' }, 404)
     const result = await runTick(c.env, { tripId: id })
     return c.json({ result, trip: await getTrip(c.env.DB, id) })
+  })
+
+  /**
+   * 校正稅金。
+   *
+   * appDailyPrices 只回傳未稅票價，虎航沒有公開端點提供稅費，唯一有 priceBreakdown
+   * 的訂位 session 被 reCAPTCHA 擋住。所幸稅費是每航段的固定金額，不隨票價浮動，
+   * 因此讓使用者提供一次官網的含稅總價，當場抓取未稅票價並算出差額存起來即可。
+   *
+   * 抓取與相減在同一次請求內完成，避免票價在使用者查詢與我方抓取之間變動導致差額失準。
+   */
+  api.post('/trips/:id/calibrate', async (c) => {
+    const id = Number(c.req.param('id'))
+    if (!(await getTrip(c.env.DB, id))) return c.json({ error: '找不到此行程' }, 404)
+
+    const body = (await c.req.json().catch(() => ({}))) as { officialTotal?: unknown }
+    const officialTotal = Number(body.officialTotal)
+    if (!Number.isFinite(officialTotal) || officialTotal <= 0) {
+      return c.json({ error: '請提供官網查到的含稅總價' }, 400)
+    }
+
+    await runTick(c.env, { tripId: id })
+    const trip = await getTrip(c.env.DB, id)
+    if (!trip || trip.lastTotal === null) {
+      return c.json({ error: trip?.lastError ?? '目前抓不到票價，無法校正' }, 409)
+    }
+
+    const taxOffset = Math.round(officialTotal - trip.lastTotal)
+    if (taxOffset < 0) {
+      return c.json(
+        { error: `含稅總價不可低於未稅票價 NT$${trip.lastTotal.toLocaleString('en-US')}` },
+        400,
+      )
+    }
+
+    const now = Date.now()
+    await c.env.DB.prepare(
+      'UPDATE trips SET tax_offset = ?, tax_calibrated_at = ?, updated_at = ? WHERE id = ?',
+    )
+      .bind(taxOffset, now, now, id)
+      .run()
+
+    return c.json({ trip: await getTrip(c.env.DB, id), fareTotal: trip.lastTotal, taxOffset })
+  })
+
+  /** 清除校正，回到只顯示未稅票價 */
+  api.delete('/trips/:id/calibrate', async (c) => {
+    const id = Number(c.req.param('id'))
+    if (!(await getTrip(c.env.DB, id))) return c.json({ error: '找不到此行程' }, 404)
+    await c.env.DB.prepare(
+      'UPDATE trips SET tax_offset = NULL, tax_calibrated_at = NULL, updated_at = ? WHERE id = ?',
+    )
+      .bind(Date.now(), id)
+      .run()
+    return c.json(await getTrip(c.env.DB, id))
   })
 
   api.get('/settings', async (c) => c.json(await getSettings(c.env.DB)))

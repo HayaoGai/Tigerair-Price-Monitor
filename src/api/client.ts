@@ -64,6 +64,15 @@ export const api = {
   runNow: (id: number) =>
     request<{ trip: Trip }>(`/trips/${id}/run`, { method: 'POST', body: '{}' }),
 
+  calibrate: (id: number, officialTotal: number) =>
+    request<{ trip: Trip; fareTotal: number; taxOffset: number }>(`/trips/${id}/calibrate`, {
+      method: 'POST',
+      body: JSON.stringify({ officialTotal }),
+    }),
+
+  clearCalibration: (id: number) =>
+    request<Trip>(`/trips/${id}/calibrate`, { method: 'DELETE' }),
+
   settings: () => request<Settings>('/settings'),
 
   updateSettings: (patch: Partial<Settings>) =>

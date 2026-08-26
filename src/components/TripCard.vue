@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { stationLabel } from '@shared/stations'
-import type { Trip } from '@shared/types'
+import { withTax, type Trip } from '@shared/types'
 
 const props = defineProps<{ trip: Trip; busy: boolean }>()
 const emit = defineEmits<{
@@ -10,9 +10,14 @@ const emit = defineEmits<{
   remove: []
   run: []
   history: []
+  calibrate: []
 }>()
 
 const money = (n: number) => n.toLocaleString('en-US')
+
+/** appDailyPrices 只給未稅票價；校正過才是官網的含稅總價 */
+const displayTotal = computed(() => withTax(props.trip.lastTotal, props.trip.taxOffset))
+const isTaxInclusive = computed(() => props.trip.taxOffset !== null)
 
 const route = computed(
   () => `${stationLabel(props.trip.origin)} ⇄ ${stationLabel(props.trip.destination)}`,
@@ -69,9 +74,13 @@ const lastCheckedText = computed(() => {
     <div class="row items-end no-wrap">
       <div class="col">
         <template v-if="trip.lastTotal !== null">
-          <div class="tam-price tam-mono">NT${{ money(trip.lastTotal) }}</div>
+          <div class="row items-center q-gutter-xs">
+            <div class="tam-price tam-mono">NT${{ money(displayTotal ?? 0) }}</div>
+            <q-badge v-if="!isTaxInclusive" color="warning" text-color="dark" label="未稅" />
+          </div>
           <div class="text-caption tam-muted tam-mono q-mt-xs">
-            去程 {{ money(trip.lastOutbound ?? 0) }} · 回程 {{ money(trip.lastInbound ?? 0) }}
+            票價 {{ money(trip.lastOutbound ?? 0) }} + {{ money(trip.lastInbound ?? 0) }}
+            <template v-if="isTaxInclusive"> · 稅費 {{ money(trip.taxOffset ?? 0) }}</template>
           </div>
         </template>
         <template v-else>
@@ -94,6 +103,24 @@ const lastCheckedText = computed(() => {
     </q-banner>
 
     <div class="row q-gutter-xs q-mt-md justify-end">
+      <q-btn
+        flat
+        dense
+        no-caps
+        size="sm"
+        :color="isTaxInclusive ? 'grey-5' : 'warning'"
+        icon="receipt_long"
+        :label="isTaxInclusive ? '稅金' : '校正稅金'"
+        @click="emit('calibrate')"
+      >
+        <q-tooltip>
+          {{
+            isTaxInclusive
+              ? `已校正：稅費 NT$${money(trip.taxOffset ?? 0)}`
+              : '虎航 API 只給未稅票價，校正一次即可顯示官網的含稅總價'
+          }}
+        </q-tooltip>
+      </q-btn>
       <q-btn
         flat
         dense

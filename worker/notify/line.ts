@@ -12,6 +12,7 @@ const MUTED = '#8A94A6'
 
 export interface PriceDrop {
   trip: Trip
+  /** 以下皆為實測的未稅票價；顯示時才加上 trip.taxOffset */
   oldTotal: number
   newTotal: number
   outbound: number
@@ -30,6 +31,11 @@ export function buildFlexMessage(drops: PriceDrop[]) {
   const body: Record<string, unknown>[] = []
   drops.forEach((d, i) => {
     if (i > 0) body.push({ type: 'separator', margin: 'lg', color: '#2A2F3D' })
+
+    // 稅費為每航段固定值，校正後才是官網的含稅總價；未校正則明示為未稅
+    const tax = d.trip.taxOffset
+    const newShown = tax === null ? d.newTotal : d.newTotal + tax
+    const oldShown = tax === null ? d.oldTotal : d.oldTotal + tax
 
     const route = `${stationLabel(d.trip.origin)} ⇄ ${stationLabel(d.trip.destination)}`
     const lines: Record<string, unknown>[] = [
@@ -50,13 +56,16 @@ export function buildFlexMessage(drops: PriceDrop[]) {
         layout: 'baseline',
         margin: 'md',
         contents: [
-          { type: 'text', text: `NT$${money(d.newTotal)}`, weight: 'bold', size: 'xl', color: GREEN, flex: 0 },
-          { type: 'text', text: `  ↓ ${money(d.oldTotal - d.newTotal)}`, size: 'sm', color: GREEN, flex: 0 },
+          { type: 'text', text: `NT$${money(newShown)}`, weight: 'bold', size: 'xl', color: GREEN, flex: 0 },
+          { type: 'text', text: `  ↓ ${money(oldShown - newShown)}`, size: 'sm', color: GREEN, flex: 0 },
         ],
       },
       {
         type: 'text',
-        text: `原價 NT$${money(d.oldTotal)}　去程 ${money(d.outbound)} / 回程 ${money(d.inbound)}`,
+        text:
+          tax === null
+            ? `原價 NT$${money(oldShown)}（未稅）　去程 ${money(d.outbound)} / 回程 ${money(d.inbound)}`
+            : `原價 NT$${money(oldShown)}　含稅 ${money(tax)}　票價 ${money(d.outbound)} + ${money(d.inbound)}`,
         size: 'xs',
         color: MUTED,
         wrap: true,
@@ -74,7 +83,9 @@ export function buildFlexMessage(drops: PriceDrop[]) {
 
   return {
     type: 'flex',
-    altText: `${title}：${drops.map((d) => `NT$${money(d.newTotal)}`).join('、')}`,
+    altText: `${title}：${drops
+      .map((d) => `NT$${money(d.trip.taxOffset === null ? d.newTotal : d.newTotal + d.trip.taxOffset)}`)
+      .join('、')}`,
     contents: {
       type: 'bubble',
       header: {

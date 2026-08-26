@@ -35,6 +35,8 @@ export interface TripRow {
   last_checked_at: number | null
   last_error: string | null
   notify_cooldown_until: number | null
+  tax_offset: number | null
+  tax_calibrated_at: number | null
   created_at: number
   updated_at: number
 }
@@ -55,6 +57,8 @@ export function toTrip(r: TripRow): Trip {
     lastCheckedAt: r.last_checked_at,
     lastError: r.last_error,
     notifyCooldownUntil: r.notify_cooldown_until,
+    taxOffset: r.tax_offset,
+    taxCalibratedAt: r.tax_calibrated_at,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   }

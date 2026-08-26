@@ -14,10 +14,19 @@ const store = useMonitorStore()
 const $q = useQuasar()
 
 const tripId = computed(() => Number(route.params.id))
-const points = ref<PricePoint[]>([])
+const rawPoints = ref<PricePoint[]>([])
 const loading = ref(true)
 
 const trip = computed(() => store.trips.find((t) => t.id === tripId.value) ?? null)
+
+/** 歷史紀錄存的是未稅票價；稅費為固定值，顯示時整條曲線一起平移 */
+const taxOffset = computed(() => trip.value?.taxOffset ?? null)
+const isTaxInclusive = computed(() => taxOffset.value !== null)
+const points = computed<PricePoint[]>(() =>
+  taxOffset.value === null
+    ? rawPoints.value
+    : rawPoints.value.map((p) => ({ ...p, total: p.total + taxOffset.value! })),
+)
 
 const money = (n: number) => n.toLocaleString('en-US')
 
@@ -42,7 +51,7 @@ const rows = computed(() =>
 onMounted(async () => {
   try {
     if (store.trips.length === 0) await store.loadAll()
-    points.value = await api.history(tripId.value)
+    rawPoints.value = await api.history(tripId.value)
   } catch (err) {
     $q.notify({ type: 'negative', message: err instanceof Error ? err.message : '載入失敗' })
   } finally {
@@ -61,6 +70,8 @@ onMounted(async () => {
         </div>
         <div v-if="trip" class="text-caption tam-muted tam-mono">
           {{ trip.departDate }} 去 · {{ trip.returnDate }} 回
+          <span v-if="isTaxInclusive"> · 含稅 {{ money(taxOffset ?? 0) }}</span>
+          <span v-else class="text-warning"> · 未稅</span>
         </div>
       </div>
     </div>
